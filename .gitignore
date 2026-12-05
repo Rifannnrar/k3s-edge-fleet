@@ -9,3 +9,6 @@ target/
 *~
 .vscode/
 .idea/
+
+# Private planning doc
+IMPLEMENTATION_PLAN_K3S.md
