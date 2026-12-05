@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-config
+  namespace: edge-fleet
+data:
+  APP_VERSION: "v1"
+  FLIGHT_MODE: "ECO"
+  TICK_MS: "700"

@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K3s Edge Fleet — Air Design System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --black-void: #000000;
+      --haze: #f5f5f5;
+      --haze-deep: #e8e8e8;
+      --whiteout: #ffffff;
+      --ink: #1b1b1b;
+      --ink-muted: rgba(27, 27, 27, 0.58);
+      --signal-blue: #2b7fff;
+      --twilight-blue: #426188;
+      --emerald: #16a34a;
+      --chaos-red: #dc2626;
+      --amber: #eab308;
+      --emerald-bright: #22c55e;
+      --emerald-dark: #15803d;
+      --chaos-red-bright: #ef4444;
+      --chaos-red-dark: #b91c1c;
+      --slate-light: #cbd5e1;
+      --chaos-red-soft: #fca5a5;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--black-void);
+      color: var(--whiteout);
+      padding: 20px 24px 32px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    /* Editorial Dark Header on Black Void */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 18px;
+      padding: 8px 4px 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 20px;
+    }
+
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--twilight-blue);
+      margin-bottom: 6px;
+    }
+
+    .brand h1 {
+      font-size: 38px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      line-height: 1.0;
+      color: var(--whiteout);
+    }
+
+    .brand h1 .compressed {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.01em;
+      font-size: 42px;
+    }
+
+    .brand h1 .cursive {
+      font-family: 'Instrument Serif', serif;
+      font-style: italic;
+      font-weight: 400;
+      font-size: 44px;
+      color: var(--signal-blue);
+      margin-left: 4px;
+    }
+
+    .brand .sub {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.62);
+      margin-top: 8px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Ghost Badges / Buttons on Dark Void */
+    .ghost-pill {
+      font-size: 13px;
+      font-weight: 500;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: transparent;
+      color: var(--whiteout);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ghost-pill.live {
+      border-color: var(--whiteout);
+    }
+
+    .ghost-pill .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald-bright);
+    }
+
+    .ghost-pill.rto {
+      border-color: var(--twilight-blue);
+      color: var(--slate-light);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .ghost-pill.count {
+      border-color: var(--signal-blue);
+      color: var(--signal-blue);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.62fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    /* Haze Cards on Black Void Canvas: #f5f5f5, 12px radius, 20px padding, no shadow, no border */
+    .haze-card {
+      background: var(--haze);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .haze-card h2 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-transform: uppercase;
+    }
+
+    .meta-right {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Dark Void Arena inside Haze Card */
+    .arena-wrap {
+      background: var(--black-void);
+      border-radius: 8px;
+      overflow: hidden;
+      padding: 2px;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      background: var(--black-void);
+      display: block;
+    }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Controls Bar */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(0, 0, 0, 0.1);
+      align-items: center;
+    }
+
+    .controls-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-right: 4px;
+    }
+
+    button {
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    button.sec {
+      background: var(--whiteout);
+      color: var(--ink);
+      border: 1px solid rgba(0, 0, 0, 0.14);
+    }
+    button.sec:hover {
+      background: var(--haze-deep);
+    }
+    button.sec.active {
+      background: var(--black-void);
+      color: var(--whiteout);
+      border-color: var(--black-void);
+    }
+
+    button.danger {
+      background: var(--chaos-red);
+      color: var(--whiteout);
+      border: 1px solid var(--chaos-red);
+    }
+    button.danger:hover { filter: brightness(0.9); }
+
+    button.warn {
+      background: var(--ink);
+      color: var(--whiteout);
+      border: 1px solid var(--ink);
+    }
+    button.warn:hover { opacity: 0.85; }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .node-box {
+      background: var(--whiteout);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .node-box .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .node-box .meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 5px;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot.up { background: var(--emerald); }
+    .dot.down { background: var(--chaos-red); }
+
+    .table-wrap {
+      max-height: 215px;
+      overflow-y: auto;
+      background: var(--whiteout);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    }
+
+    th {
+      background: var(--haze-deep);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      position: sticky;
+      top: 0;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tag.running { background: rgba(22, 163, 74, 0.14); color: var(--emerald-dark); }
+    .tag.term { background: rgba(220, 38, 38, 0.14); color: var(--chaos-red-dark); }
+
+    .btn-mini {
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 4px;
+    }
+
+    .events {
+      max-height: 195px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: var(--black-void);
+      color: var(--whiteout);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .ev-row {
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .ev-row:last-child { border-bottom: none; }
+    .ev-time { color: var(--twilight-blue); margin-right: 6px; }
+    .ev-kind { font-weight: 600; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="eyebrow">K3s Multi-Node Edge Orchestration &bull; Pure Rust</div>
+        <h1>
+          <span class="compressed">Autonomous Edge Fleet</span>
+          <span class="cursive">telemetry</span>
+        </h1>
+        <div class="sub">Cluster x86_64 (`iov-server`) + ARM64 (`raspy5`) via Tailscale Mesh</div>
+      </div>
+      <div class="badges">
+        <span class="ghost-pill live"><span class="dot-live"></span><span id="clusterMode">Menghubungkan...</span></span>
+        <span class="ghost-pill rto" id="rtoBadge">LAST RTO: -</span>
+        <span class="ghost-pill count" id="droneCount">Armada: 0</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="haze-card">
+        <div class="card-header">
+          <h2>Peta Armada Otonom</h2>
+          <span class="meta-right" id="clock">-</span>
+        </div>
+        <div class="arena-wrap">
+          <canvas id="arena" width="800" height="450"></canvas>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:var(--signal-blue)"></span>x86_64 (Master)</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--emerald-bright)"></span>ARM64 (Raspy5)</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--chaos-red-bright)"></span>Signal Lost</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--amber)"></span>Target Waypoint</span>
+        </div>
+        <div class="controls">
+          <span class="controls-label">Scale:</span>
+          <button class="sec" data-scale="1" onclick="scaleTo(1)">1 Pod</button>
+          <button class="sec" data-scale="2" onclick="scaleTo(2)">2 Pod</button>
+          <button class="sec" data-scale="4" onclick="scaleTo(4)">4 Pod</button>
+          <button class="sec" data-scale="6" onclick="scaleTo(6)">6 Pod</button>
+          <span style="flex:1"></span>
+          <button class="danger" onclick="killRandomPod()">Chaos: Kill Random Pod</button>
+        </div>
+      </div>
+
+      <div class="right-col">
+        <div class="haze-card">
+          <div class="card-header">
+            <h2>Node Cluster K3s</h2>
+            <span class="meta-right">2-Node Mesh</span>
+          </div>
+          <div class="nodes-grid" id="nodesBox">
+            <div class="node-box"><div class="meta">Menunggu data node K3s...</div></div>
+          </div>
+
+          <div class="card-header" style="margin-bottom:10px;">
+            <h2>Pod Berjalan</h2>
+            <span class="meta-right">ns: edge-fleet</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Pod</th><th>Node</th><th>Status</th><th>Restart</th><th>Aksi</th></tr>
+              </thead>
+              <tbody id="podsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="haze-card">
+          <div class="card-header">
+            <h2>Log Event Orkestrasi &amp; Chaos</h2>
+            <span class="meta-right">Live Stream</span>
+          </div>
+          <div class="events" id="eventsBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const TOKENS = {
+      blue: cssVar('--signal-blue'),
+      green: cssVar('--emerald-bright'),
+      red: cssVar('--chaos-red-bright'),
+      redSoft: cssVar('--chaos-red-soft'),
+      amber: cssVar('--amber'),
+      white: cssVar('--whiteout'),
+    };
+    const canvas = document.getElementById('arena');
+    const ctx = canvas.getContext('2d');
+    let latestState = { drones: [], nodes: [], pods: [], events: [] };
+
+    function drawArena() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Crisp minimal grid on Black Void
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= 800; x += 50) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 450); ctx.stroke();
+      }
+      for (let y = 0; y <= 450; y += 50) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(800, y); ctx.stroke();
+      }
+
+      for (const d of latestState.drones) {
+        const lost = d.status === 'SIGNAL_LOST';
+        const isArm = d.arch === 'aarch64' || d.arch === 'arm64';
+        const color = lost ? TOKENS.red : (isArm ? TOKENS.green : TOKENS.blue);
+
+        // Waypoint line
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = lost ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.tx, d.ty);
+        ctx.stroke();
+        ctx.restore();
+
+        // Waypoint marker
+        ctx.fillStyle = TOKENS.amber;
+        ctx.beginPath();
+        ctx.arc(d.tx, d.ty, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Halo
+        ctx.fillStyle = lost ? 'rgba(239,68,68,0.2)' : (isArm ? 'rgba(34,197,94,0.18)' : 'rgba(43,127,255,0.2)');
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Core
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = TOKENS.white;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Text on Black Void
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillStyle = TOKENS.white;
+        ctx.fillText(`${d.drone_id} [${d.app_version}/${d.flight_mode}]`, d.x + 12, d.y - 4);
+
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = lost ? TOKENS.redSoft : 'rgba(255,255,255,0.65)';
+        const info = lost
+          ? `SIGNAL LOST (${(d.age_ms/1000).toFixed(1)}s)`
+          : `@${d.node_name} (${d.arch}) · ${d.battery}% · ${d.speed_kmh.toFixed(0)}km/h`;
+        ctx.fillText(info, d.x + 12, d.y + 10);
+      }
+    }
+
+    function renderPanels(st) {
+      document.getElementById('clock').textContent = new Date().toLocaleTimeString('id-ID');
+      document.getElementById('clusterMode').textContent = st.in_cluster ? 'K3s In-Cluster Active' : 'Standalone Mode';
+      const activeCount = st.drones.filter(d => d.status === 'ACTIVE').length;
+      document.getElementById('droneCount').textContent = `Armada Aktif: ${activeCount}`;
+
+      const ctrlPods = st.pods.filter(p => p.app_label === 'drone-controller' && p.phase !== 'Terminating').length;
+      document.querySelectorAll('button[data-scale]').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.scale) === ctrlPods);
+      });
+
+      if (st.last_rto_ms !== null && st.last_rto_ms !== undefined) {
+        document.getElementById('rtoBadge').textContent = `LAST RTO: ${(st.last_rto_ms / 1000).toFixed(2)}s`;
+      }
+
+      const nodesBox = document.getElementById('nodesBox');
+      if (st.nodes.length > 0) {
+        nodesBox.innerHTML = st.nodes.map(n => `
+          <div class="node-box">
+            <div class="top">
+              <span><span class="dot ${n.ready ? 'up' : 'down'}"></span>${n.name}</span>
+              <span class="tag ${n.ready ? 'running' : 'term'}">${n.ready ? 'Ready' : 'NotReady'}</span>
+            </div>
+            <div class="meta">arch: ${n.arch} &bull; ${n.ip}</div>
+          </div>
+        `).join('');
+      }
+
+      const podsBody = document.getElementById('podsBody');
+      podsBody.innerHTML = st.pods.map(p => {
+        const isCtrl = p.app_label === 'drone-controller';
+        const shortName = p.name.length > 22 ? p.name.slice(0, 10) + '..' + p.name.slice(-9) : p.name;
+        return `
+          <tr>
+            <td title="${p.name}" style="font-family:'JetBrains Mono',monospace;font-size:12px;">${shortName}</td>
+            <td>${p.node}</td>
+            <td><span class="tag ${p.phase === 'Running' ? 'running' : 'term'}">${p.phase}</span></td>
+            <td>${p.restarts}</td>
+            <td style="white-space:nowrap;">
+              ${isCtrl ? `
+                <button class="danger btn-mini" onclick="killPod('${p.name}')">Kill</button>
+                <button class="warn btn-mini" onclick="crashPod('${p.ip}','${p.name}')">Crash</button>
+              ` : '<span style="color:rgba(27,27,27,0.3)">—</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const evBox = document.getElementById('eventsBox');
+      evBox.innerHTML = st.events.map(e => {
+        const t = new Date(e.ts_ms).toLocaleTimeString('id-ID');
+        let col = TOKENS.blue;
+        if (e.kind.includes('CHAOS') || e.kind.includes('DOWN')) col = TOKENS.red;
+        if (e.kind.includes('RECOVERED') || e.kind.includes('UP')) col = TOKENS.green;
+        return `<div class="ev-row"><span class="ev-time">[${t}]</span><span class="ev-kind" style="color:${col}">${e.kind}</span>${e.message}</div>`;
+      }).join('');
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/state');
+        latestState = await res.json();
+        renderPanels(latestState);
+        drawArena();
+      } catch (e) {}
+    }
+
+    async function killPod(podName) {
+      await fetch('/api/chaos/kill-pod', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ pod_name: podName })
+      });
+      poll();
+    }
+
+    async function killRandomPod() {
+      await fetch('/api/chaos/kill-pod', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ pod_name: null })
+      });
+      poll();
+    }
+
+    async function crashPod(podIp, podName) {
+      await fetch('/api/chaos/crash-pod', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ pod_ip: podIp, pod_name: podName })
+      });
+      poll();
+    }
+
+    async function scaleTo(n) {
+      await fetch('/api/chaos/scale', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ replicas: n })
+      });
+      poll();
+    }
+
+    setInterval(poll, 700);
+    poll();
+  </script>
+</body>
+</html>
