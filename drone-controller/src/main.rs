@@ -88,6 +88,14 @@ fn post_json(host_port: &str, path: &str, body: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn http_response(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    )
+}
+
 fn start_chaos_server() {
     thread::spawn(|| {
         let listener = match TcpListener::bind("0.0.0.0:8081") {
@@ -105,14 +113,14 @@ fn start_chaos_server() {
             if let Ok(n) = stream.read(&mut buf) {
                 let req = String::from_utf8_lossy(&buf[..n]);
                 if req.starts_with("POST /chaos/crash") {
-                    let resp = "HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n{\"crashing\": true}\n";
+                    let resp = http_response("{\"crashing\":true}");
                     let _ = stream.write_all(resp.as_bytes());
                     let _ = stream.flush();
                     eprintln!("[CHAOS] Perintah crash diterima! Menghentikan proses dengan exit(1)...");
                     thread::sleep(Duration::from_millis(100));
                     std::process::exit(1);
                 } else {
-                    let resp = "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}\n";
+                    let resp = http_response("{\"status\":\"ok\"}");
                     let _ = stream.write_all(resp.as_bytes());
                 }
             }

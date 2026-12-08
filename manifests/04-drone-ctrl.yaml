@@ -20,18 +20,31 @@ spec:
       labels:
         app: drone-controller
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Sebarkan replika merata ke kedua node agar demo failover bermakna.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: drone-controller
       containers:
         - name: drone-controller
           image: edge-fleet/drone-controller:latest
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8081
+            - name: http
+              containerPort: 8081
           envFrom:
             - configMapRef:
                 name: fleet-config
           env:
-            - name: HUB_URL
-              value: "http://100.70.219.10:30080/api/telemetry"
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -44,6 +57,25 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
           resources:
             requests:
               memory: "8Mi"
@@ -51,3 +83,17 @@ spec:
             limits:
               memory: "32Mi"
               cpu: "100m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: drone-controller
+  namespace: edge-fleet
+spec:
+  type: ClusterIP
+  selector:
+    app: drone-controller
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

@@ -15,6 +15,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
+/// Batas waktu maksimum sebuah peristiwa chaos dianggap masih relevan untuk
+/// dihitung sebagai RTO. Mencegah RTO palsu bila pemulihan tidak pernah terjadi.
+const CHAOS_RTO_WINDOW_MS: u64 = 120_000;
+/// Jeda telemetri yang dianggap sebagai pemutusan sinyal (bukan sekadar jitter).
+const SIGNAL_GAP_MS: u64 = 3_000;
 const SA_TOKEN_PATH: &str = "/var/run/secrets/kubernetes.io/serviceaccount/token";
 const SA_CA_PATH: &str = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt";
 
@@ -304,6 +309,10 @@ async fn index_handler() -> Html<&'static str> {
     Html(INDEX_HTML)
 }
 
+async fn health_handler() -> impl IntoResponse {
+    (StatusCode::OK, Json(serde_json::json!({"status": "ok"})))
+}
+
 async fn telemetry_handler(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<TelemetryInput>,
@@ -311,29 +320,54 @@ async fn telemetry_handler(
     let now = epoch_ms();
     let pod_name = payload.pod_name.clone();
     let mut is_new_pod = false;
+    let mut gap_ms = 0u64;
 
     {
         let mut drones = state.drones.write().await;
-        if !drones.contains_key(&pod_name) {
-            is_new_pod = true;
+        match drones.get(&pod_name) {
+            Some((_, last_seen)) => gap_ms = now.saturating_sub(*last_seen),
+            None => is_new_pod = true,
         }
         drones.insert(pod_name.clone(), (payload, now));
     }
 
-    if is_new_pod {
-        let mut chaos_ts = state.last_chaos_ts.write().await;
-        if let Some(t0) = *chaos_ts {
-            let rto = now.saturating_sub(t0);
-            *state.last_rto_ms.write().await = Some(rto);
-            *chaos_ts = None;
-            push_event(
-                &state,
-                "RECOVERED",
-                format!("Pod baru {} aktif! Recovery Time (RTO): {} ms", pod_name, rto),
-            )
-            .await;
-        } else {
-            push_event(&state, "JOIN", format!("Pod {} bergabung ke armada", pod_name)).await;
+    // Pemulihan dikenali dari dua cara: pod *baru* muncul (kasus pod dihapus /
+    // dijadwalkan ulang), atau pod lama kembali mengirim telemetri setelah
+    // terputus (kasus container di-restart kubelet tanpa ganti nama pod).
+    let recovered = is_new_pod || gap_ms > SIGNAL_GAP_MS;
+
+    if recovered {
+        let pending_chaos = {
+            let mut chaos_ts = state.last_chaos_ts.write().await;
+            let t0 = *chaos_ts;
+            if t0.is_some() {
+                *chaos_ts = None;
+            }
+            t0
+        };
+
+        match pending_chaos {
+            Some(t0) => {
+                let rto = now.saturating_sub(t0);
+                if rto <= CHAOS_RTO_WINDOW_MS {
+                    *state.last_rto_ms.write().await = Some(rto);
+                    push_event(
+                        &state,
+                        "RECOVERED",
+                        format!(
+                            "Pod {} aktif kembali! Recovery Time (RTO): {} ms",
+                            pod_name, rto
+                        ),
+                    )
+                    .await;
+                }
+            }
+            None => {
+                if is_new_pod {
+                    push_event(&state, "JOIN", format!("Pod {} bergabung ke armada", pod_name))
+                        .await;
+                }
+            }
         }
     }
 
@@ -445,6 +479,8 @@ async fn chaos_crash_handler(
     Json(req): Json<CrashPodRequest>,
 ) -> impl IntoResponse {
     let url = format!("http://{}:8081/chaos/crash", req.pod_ip);
+    // Arm timer chaos agar RTO restart container juga terukur.
+    *state.last_chaos_ts.write().await = Some(epoch_ms());
     let _ = state.k8s.http.post(&url).send().await;
     let label = req.pod_name.unwrap_or(req.pod_ip);
     push_event(
@@ -527,6 +563,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/", get(index_handler))
+        .route("/healthz", get(health_handler))
         .route("/api/telemetry", post(telemetry_handler))
         .route("/api/state", get(get_state_handler))
         .route("/api/chaos/kill-pod", post(chaos_kill_handler))

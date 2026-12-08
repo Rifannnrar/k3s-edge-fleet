@@ -51,22 +51,28 @@ Dengan memanfaatkan label bawaan `kubernetes.io/arch` (`amd64` dan `arm64`) sert
 ### Bagian A — Persiapan Binary & Container Image (Pure Rust)
 Seluruh layanan ditulis menggunakan bahasa **Rust** agar konsumsi RAM tiap pod sangat kecil ($\approx 2\text{--}4\text{ MB}$ RSS) dan tahan saat dilakukan *scaling* banyak replika.
 
-1. **Kompilasi & Build Image di Node 1 (Laptop `amd64`):**
+Kedua `Dockerfile` bersifat **multi-stage**: tahap `builder` mengompilasi binary Rust di dalam container (tidak perlu `cargo build` manual di host), tahap runtime hanya menyalin binary ke `debian:trixie-slim` dan menjalankannya sebagai user non-root (`uid 10001`).
+
+1. **Build Image di Node 1 (Laptop `amd64`):**
    ```bash
    cd k3s-edge-fleet/fleet-hub
-   cargo build --release
    docker build -t edge-fleet/fleet-hub:latest .
 
    cd ../drone-controller
-   cargo build --release
    docker build -t edge-fleet/drone-controller:latest .
    ```
-2. **Kompilasi & Build Image di Node 2 (Raspberry Pi 5 `arm64`):**
+2. **Build Image di Node 2 (Raspberry Pi 5 `arm64`):**
    ```bash
    cd ~/k3s-edge-fleet/drone-controller
-   cargo build --release
    docker build -t edge-fleet/drone-controller:latest .
    ```
+3. **(Opsional) Cross-build dari satu mesin menggunakan `buildx`:**
+   ```bash
+   # Dari laptop amd64, hasilkan image arm64 untuk raspy5
+   docker buildx build --platform linux/arm64 \
+     -t edge-fleet/drone-controller:latest --load ./drone-controller
+   ```
+   > **Catatan:** build multi-stage memerlukan koneksi internet pada tahap `builder` untuk mengunduh dependency crate. Bila node edge offline, gunakan build native seperti langkah 1–2 lalu impor image via `k3s ctr images import`.
 
 ---
 
@@ -142,9 +148,16 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
    ```bash
    kubectl get pods -n edge-fleet -o wide
    ```
-   Amati bahwa `fleet-hub` berjalan di `iov-server` (`amd64`), sedangkan `drone-controller` terdistribusi di `iov-server` dan `raspy5` (`arm64`).
-3. **Buka Web Dashboard:**
+   Amati bahwa `fleet-hub` berjalan di `iov-server` (`amd64`), sedangkan `drone-controller` terdistribusi di `iov-server` dan `raspy5` (`arm64`). Kolom `READY` harus bernilai `1/1` — nilai ini berasal dari *readiness probe* `/healthz` yang menandakan pod benar-benar siap menerima trafik sebelum pod lama dimatikan saat *rolling update*.
+3. **Periksa Service yang terbentuk:**
+   ```bash
+   kubectl get svc -n edge-fleet
+   ```
+   Harus ada dua Service: `fleet-hub` (`NodePort 30080`, akses eksternal) dan `drone-controller` (`ClusterIP:8081`, alamat internal untuk *health check* dan pemanggilan `/chaos/crash`).
+4. **Buka Web Dashboard:**
    Akses **`http://100.70.219.10:30080`** di browser laptop. Amati peta armada drone bergerak secara *real-time* beserta label pod, node (`iov-server` / `raspy5`), dan arsitektur prosesornya.
+
+> **Catatan konfigurasi:** `HUB_URL` tidak lagi di-*hardcode* di manifest, melainkan dibaca dari `ConfigMap` `fleet-config` dengan nilai default DNS internal cluster (`http://fleet-hub.edge-fleet.svc.cluster.local:8080/api/telemetry`). Bila DNS antar-pod bermasalah, cukup ubah satu baris di `02-configmap.yaml` ke NodePort Tailscale tanpa menyentuh manifest Deployment.
 
 ---
 
@@ -179,7 +192,7 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
    ```bash
    kubectl get pods -n edge-fleet -w
    ```
-   Amati kolom **`RESTARTS`** bertambah otomatis karena `kubelet` me-restart container yang gagal.
+   Amati kolom **`RESTARTS`** bertambah otomatis karena `kubelet` me-restart container yang gagal. Nilai **Last RTO** juga ikut terisi: `fleet-hub` menganggap jeda telemetri lebih dari **3 detik** sebagai pemulihan, sehingga skenario *crash* (nama pod tidak berubah) tetap terukur — bukan hanya skenario *kill pod*.
 
 3. **Uji Node Failure & Failover (Matikan Worker Raspy5):**
    Pada Raspberry Pi 5, hentikan layanan `k3s-agent` untuk mensimulasikan edge node terputus/mati listrik:
@@ -209,7 +222,12 @@ Dalam implementasi nyata pada perangkat Edge Computing, terdapat tiga temuan tek
 3. **Firewall UFW, Tunneling Flannel, dan Komunikasi Lintas Tailnet:**
    * **Gejala:** Lalu lintas antar-pod melintasi Tailscale (`tailscale0`) terblokir atau mengalami *timeout*.
    * **Penyebab:** UFW di `raspy5` memblokir port *overlay* dan `kubelet`, serta penggunaan VXLAN di atas interface TUN Tailscale antara dua akun Tailnet berbeda menimbulkan beban enkapsulasi ganda (*double encapsulation*).
-   * **Solusi:** Membuka port `51820/udp`, `8472/udp`, dan `10250/tcp` serta mengizinkan routing `cni0`/`flannel-wg` di UFW; mengaktifkan `--flannel-backend=wireguard-native`; serta mengarahkan `HUB_URL` worker ke *NodePort* Tailscale Master (`http://100.70.219.10:30080/api/telemetry`) agar pengiriman telemetri tetap andal.
+   * **Solusi:** Membuka port `51820/udp`, `8472/udp`, dan `10250/tcp` serta mengizinkan routing `cni0`/`flannel-wg` di UFW; mengaktifkan `--flannel-backend=wireguard-native`; serta mengarahkan `HUB_URL` worker ke *NodePort* Tailscale Master (`http://100.70.219.10:30080/api/telemetry`) pada `ConfigMap` `fleet-config` bila DNS internal cluster tidak dapat diandalkan.
+
+4. **Pod Gagal Start: `container has runAsNonRoot and image will run as root`**
+   * **Gejala:** Pod berstatus `CreateContainerConfigError` setelah manifest diperbarui.
+   * **Penyebab:** Manifest kini memaksa `runAsNonRoot: true` dan `readOnlyRootFilesystem: true`, sedangkan image masih dibangun dari `Dockerfile` lama yang menjalankan proses sebagai `root`.
+   * **Solusi:** Build ulang image dari `Dockerfile` multi-stage terbaru (yang membuat user `uid 10001` dan memakai `USER 10001:10001`), impor ulang ke containerd, lalu `kubectl rollout restart`. Bila aplikasi membutuhkan direktori tulis sementara, tambahkan `emptyDir` pada `volumeMounts` — bukan dengan mematikan `readOnlyRootFilesystem`.
 
 ---
 
