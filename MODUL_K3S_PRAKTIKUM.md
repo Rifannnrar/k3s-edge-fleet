@@ -13,7 +13,7 @@
 
 ## ALAT DAN BAHAN
 1. **Node 1 (Control Plane / Master):** Server Lab `iov-server` (`x86_64` / `amd64`, Debian 12 Bookworm), RAM 7.7 GB, terpasang Docker dan Tailscale (`100.70.219.10`).
-2. **Node 2 (Edge Worker):** Raspberry Pi 5 `raspy5` (`aarch64` / `arm64`, Debian 13 Trixie 64-bit), RAM 4 GB, terpasang Docker, Rust (`cargo`/`rustc`), dan Tailscale (`100.107.247.105`).
+2. **Edge Worker:** Tiga Raspberry Pi `arm64` yang menjalankan K3s Agent. `raspy5` (`100.107.247.105`) menjadi sumber image ARM64 untuk `raspberrypi-a` (`100.106.138.83`) dan `raspberrypi-b` (`100.73.125.0`).
 3. **Client / Operator:** Laptop dengan browser untuk memantau Web Dashboard (`http://100.70.219.10:30080`) dan akses SSH ke cluster.
 4. **Jaringan:** Koneksi Tailscale aktif antara Master (`tailscale0`) dan Worker (`tailscale0`).
 5. **Kode Sumber Proyek:** Folder `k3s-edge-fleet/` berisi layanan `fleet-hub` (Rust + Axum + HTML5 Canvas Air Design System), `drone-controller` (Rust), dan berkas manifest YAML.
@@ -76,10 +76,10 @@ Kedua `Dockerfile` bersifat **multi-stage**: tahap `builder` mengompilasi binary
 
 ---
 
-### Bagian B — Instalasi Cluster K3s 2-Node via Tailscale
-Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4` (Master `iov-server`: `100.70.219.10`, Worker `raspy5`: `100.107.247.105`).
+### Bagian B — Instalasi Cluster K3s 4-Node via Tailscale
+Konfirmasi IP tiap perangkat dengan `tailscale ip -4`. Tiap worker perlu menjangkau `iov-server` di `100.70.219.10:6443` untuk koneksi ke control plane dan UDP `51820` antar-node untuk overlay Flannel WireGuard.
 
-1. **Prasyarat Kernel & Firewall di Raspberry Pi 5 (`raspy5`):**
+1. **Prasyarat Kernel & Firewall di Setiap Worker:**
    Aktifkan *memory cgroup* pada `/boot/firmware/cmdline.txt` agar `k3s-agent` dapat berjalan, lalu reboot:
    ```bash
    # Tambahkan di akhir baris /boot/firmware/cmdline.txt:
@@ -106,25 +106,27 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
      --write-kubeconfig-mode=644 \
      --disable=traefik" sh -
    ```
-   Ambil token cluster untuk node worker:
+   Buat token bootstrap untuk worker dan simpan melalui kanal yang aman. `--ttl 0` mempertahankan token untuk restart agent sampai token dicabut.
    ```bash
-   sudo cat /var/lib/rancher/k3s/server/node-token
+   sudo k3s token create --ttl 0 --description 'Edge Fleet ARM64 workers'
    ```
 
-3. **Gabungkan Raspberry Pi 5 (`raspy5`) sebagai K3s Agent (Worker):**
+3. **Gabungkan Setiap Worker sebagai K3s Agent:**
+   Pada tiap Raspberry Pi, jalankan perintah instalasi dengan IP Tailscale milik Pi tersebut. Untuk worker yang sudah terdaftar di `iov-server`, periksa `systemctl status k3s-agent` dan `sudo journalctl -u k3s-agent -n 50` jika node berstatus `NotReady`.
    ```bash
+   NODE_IP=$(tailscale ip -4)
    curl -sfL https://get.k3s.io | \
      K3S_URL=https://100.70.219.10:6443 \
      K3S_TOKEN="<ISI_NODE_TOKEN>" \
-     INSTALL_K3S_EXEC="agent --flannel-iface=tailscale0 --node-ip=100.107.247.105" sh -
+     INSTALL_K3S_EXEC="agent --flannel-iface=tailscale0 --node-ip=$NODE_IP" sh -
    ```
 
-4. **Verifikasi Kedua Node:**
+4. **Verifikasi Keempat Node:**
    Jalankan di `iov-server`:
    ```bash
-   kubectl get nodes -o wide
+   kubectl get nodes -o wide -L kubernetes.io/arch
    ```
-   Pastikan kedua node (`iov-server` dan `raspy5`) berstatus **`Ready`**.
+   Pastikan `iov-server`, `raspy5`, `raspberrypi-a`, dan `raspberrypi-b` berstatus **`Ready`**.
 
 5. **Impor Image ke Runtime `containerd` K3s:**
    Karena cluster memakai image lokal (`imagePullPolicy: IfNotPresent`), impor image Docker ke K3s di masing-masing node:
@@ -134,6 +136,15 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
 
    # Di Raspberry Pi 5 (raspy5):
    docker save edge-fleet/drone-controller:latest | sudo k3s ctr images import -
+
+   # Ekspor dari containerd di raspy5
+   sudo k3s ctr images export --platform linux/arm64 /tmp/drone-controller-arm64.tar \
+     docker.io/edge-fleet/drone-controller:latest
+   ```
+   Salin `/tmp/drone-controller-arm64.tar` ke `raspberrypi-a` dan `raspberrypi-b` melalui SSH. Jalankan pada masing-masing worker baru:
+   ```bash
+   sudo k3s ctr images import --platform linux/arm64 /tmp/drone-controller-arm64.tar
+   sudo k3s ctr images ls | grep 'edge-fleet/drone-controller:latest'
    ```
 
 ---
@@ -143,21 +154,29 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
    ```bash
    cd ~/k3s-edge-fleet
    kubectl apply -f manifests/
+   kubectl -n edge-fleet rollout restart deployment/fleet-hub deployment/drone-controller
+   kubectl -n edge-fleet rollout status deployment/fleet-hub
+   kubectl -n edge-fleet rollout status deployment/drone-controller
    ```
 2. **Pantau status pod lintas node:**
    ```bash
    kubectl get pods -n edge-fleet -o wide
    ```
-   Amati bahwa `fleet-hub` berjalan di `iov-server` (`amd64`), sedangkan `drone-controller` terdistribusi di `iov-server` dan `raspy5` (`arm64`). Kolom `READY` harus bernilai `1/1` — nilai ini berasal dari *readiness probe* `/healthz` yang menandakan pod benar-benar siap menerima trafik sebelum pod lama dimatikan saat *rolling update*.
+   Amati bahwa `fleet-hub` berjalan di `iov-server` (`amd64`) dan scheduler menyebarkan replika `drone-controller` ke node yang tersedia. Kolom `READY` harus bernilai `1/1` setelah *readiness probe* `/healthz` berhasil.
 3. **Periksa Service yang terbentuk:**
    ```bash
    kubectl get svc -n edge-fleet
    ```
    Harus ada dua Service: `fleet-hub` (`NodePort 30080`, akses eksternal) dan `drone-controller` (`ClusterIP:8081`, alamat internal untuk *health check* dan pemanggilan `/chaos/crash`).
 4. **Buka Web Dashboard:**
-   Akses **`http://100.70.219.10:30080`** di browser laptop. Amati peta armada drone bergerak secara *real-time* beserta label pod, node (`iov-server` / `raspy5`), dan arsitektur prosesornya.
+   Akses **`http://100.70.219.10:30080`** di browser laptop. Amati peta armada drone bergerak secara *real-time* beserta label pod, node, dan arsitektur prosesornya.
 
-> **Catatan konfigurasi:** `HUB_URL` tidak lagi di-*hardcode* di manifest, melainkan dibaca dari `ConfigMap` `fleet-config` dengan nilai default DNS internal cluster (`http://fleet-hub.edge-fleet.svc.cluster.local:8080/api/telemetry`). Bila DNS antar-pod bermasalah, cukup ubah satu baris di `02-configmap.yaml` ke NodePort Tailscale tanpa menyentuh manifest Deployment.
+5. **Uji DNS dari worker baru:**
+   Setelah scaling ke empat replika seperti di Bagian D, pilih satu pod `drone-controller` di `raspberrypi-a` dan satu di `raspberrypi-b` dari hasil `kubectl -n edge-fleet get pods -o wide`. Jalankan untuk masing-masing pod dan periksa bahwa telemetrinya tampil `ACTIVE` di dashboard:
+   ```bash
+   kubectl -n edge-fleet exec <nama-pod> -- getent hosts fleet-hub.edge-fleet.svc.cluster.local
+   ```
+   Jika rute Service atau DNS internal gagal tetapi NodePort bisa dijangkau dari pod, ubah `HUB_URL` di `manifests/02-configmap.yaml` ke `http://100.70.219.10:30080/api/telemetry`. Terapkan ConfigMap dan jalankan ulang rollout `drone-controller` agar pod baru membaca nilai tersebut.
 
 ---
 
@@ -168,7 +187,7 @@ Catat IP Tailscale masing-masing perangkat menggunakan perintah `tailscale ip -4
    kubectl scale deployment drone-controller --replicas=4 -n edge-fleet
    kubectl get pods -n edge-fleet -o wide
    ```
-   Catat bagaimana pod baru didistribusikan ke kedua node dan armada drone bertambah di peta.
+   Catat penyebaran pod ke node yang tersedia dan pertambahan armada drone di peta.
 
 2. **Rolling Update (`v1 / ECO` $\to$ `v2 / TURBO`):**
    Ubah nilai `APP_VERSION` menjadi `"v2"` dan `FLIGHT_MODE` menjadi `"TURBO"` pada `manifests/02-configmap.yaml`, lalu terapkan:
