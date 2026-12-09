@@ -8,4 +8,3 @@ Proyek Tugas Besar Orkestrasi Edge Computing menggunakan **K3s (Lightweight Kube
 - **`manifests/`**: Berkas deklaratif Kubernetes (`Namespace`, `RBAC`, `ConfigMap`, `Deployment`, `Service`) dengan *health probe*, `securityContext` non-root + *read-only root filesystem*, dan `topologySpreadConstraints` antar-node.
 - **Dockerfile**: multi-stage (`rust:1-slim-trixie` → `debian:trixie-slim`), build native per arsitektur atau via `docker buildx --platform`.
 - **`MODUL_K3S_PRAKTIKUM.md`**: Naskah lengkap modul praktikum beserta bab troubleshooting lapangan.
-- **`IMPLEMENTATION_PLAN_K3S.md`**: Rencana implementasi & pembagian tugas tim 4 orang. Dokumen ini sengaja **tidak di-commit** (lihat `.gitignore`) karena bersifat internal tim.
