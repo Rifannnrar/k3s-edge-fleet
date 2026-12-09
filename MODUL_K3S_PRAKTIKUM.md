@@ -242,6 +242,7 @@ Dalam implementasi nyata pada perangkat Edge Computing, terdapat tiga temuan tek
    * **Gejala:** Lalu lintas antar-pod melintasi Tailscale (`tailscale0`) terblokir atau mengalami *timeout*.
    * **Penyebab:** UFW di `raspy5` memblokir port *overlay* dan `kubelet`, serta penggunaan VXLAN di atas interface TUN Tailscale antara dua akun Tailnet berbeda menimbulkan beban enkapsulasi ganda (*double encapsulation*).
    * **Solusi:** Membuka port `51820/udp`, `8472/udp`, dan `10250/tcp` serta mengizinkan routing `cni0`/`flannel-wg` di UFW; mengaktifkan `--flannel-backend=wireguard-native`; serta mengarahkan `HUB_URL` worker ke *NodePort* Tailscale Master (`http://100.70.219.10:30080/api/telemetry`) pada `ConfigMap` `fleet-config` bila DNS internal cluster tidak dapat diandalkan.
+   * **Loop Tailscale di atas Flannel:** Jika trafik `tailscale0` melonjak dan `k3s-agent` gagal memperbarui lease, periksa apakah paket transport Tailscale `UDP 41641` muncul di `flannel-wg`. Pada worker demo, aturan `iptables` untuk menolak `INPUT` pada `flannel-wg` dengan port tujuan `41641` dan `OUTPUT` pada `flannel-wg` dengan port sumber `41641` menghentikan loop. Aturan dipasang kembali lewat drop-in systemd `k3s-agent` saat startup. [Laporan Tailscale](https://github.com/tailscale/tailscale/issues/14306)
 
 4. **Pod Gagal Start: `container has runAsNonRoot and image will run as root`**
    * **Gejala:** Pod berstatus `CreateContainerConfigError` setelah manifest diperbarui.
