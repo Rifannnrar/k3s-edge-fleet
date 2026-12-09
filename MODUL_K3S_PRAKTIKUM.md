@@ -174,9 +174,9 @@ Konfirmasi IP tiap perangkat dengan `tailscale ip -4`. Tiap worker perlu menjang
 5. **Uji DNS dari worker baru:**
    Setelah scaling ke empat replika seperti di Bagian D, pilih satu pod `drone-controller` di `raspberrypi-a` dan satu di `raspberrypi-b` dari hasil `kubectl -n edge-fleet get pods -o wide`. Jalankan untuk masing-masing pod dan periksa bahwa telemetrinya tampil `ACTIVE` di dashboard:
    ```bash
-   kubectl -n edge-fleet exec <nama-pod> -- getent hosts fleet-hub.edge-fleet.svc.cluster.local
+   kubectl -n edge-fleet exec <nama-pod> -- getent ahostsv4 fleet-hub.edge-fleet.svc.cluster.local.
    ```
-   Jika rute Service atau DNS internal gagal tetapi NodePort bisa dijangkau dari pod, ubah `HUB_URL` di `manifests/02-configmap.yaml` ke `http://100.70.219.10:30080/api/telemetry`. Terapkan ConfigMap dan jalankan ulang rollout `drone-controller` agar pod baru membaca nilai tersebut.
+   Titik di akhir nama DNS membuat resolver pod langsung mencari nama lengkap Service. Jika rute Service atau DNS internal gagal tetapi NodePort bisa dijangkau dari pod, ubah `HUB_URL` di `manifests/02-configmap.yaml` ke `http://100.70.219.10:30080/api/telemetry`. Terapkan ConfigMap dan jalankan ulang rollout `drone-controller` agar pod baru membaca nilai tersebut.
 
 ---
 
