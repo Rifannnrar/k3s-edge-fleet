@@ -4,6 +4,12 @@ Proyek edge computing untuk mendemonstrasikan orkestrasi aplikasi pada cluster K
 
 Alamat dashboard demo tidak dicantumkan pada repositori publik.
 
+### Pratinjau dashboard
+
+![Animasi pratinjau dashboard armada drone](docs/edge-fleet-demo.gif)
+
+Pratinjau antarmuka memakai data contoh; alamat situs dan alamat IP tidak ditampilkan.
+
 ## Tujuan
 
 - Menjalankan aplikasi container di perangkat edge dengan resource terbatas.

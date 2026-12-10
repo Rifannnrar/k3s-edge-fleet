@@ -675,10 +675,10 @@
         const cy = Math.cos(yaw), sy = Math.sin(yaw);
         const cp = Math.cos(pitch), sp = Math.sin(pitch);
         const aspect = width / height;
-        const zoom = 2.05 * Math.min(1, aspect / 1.25);
+        const zoom = 2.35 * Math.min(1, aspect / 1.25);
         const vp = multiply(
           [zoom/aspect,0,0,0, 0,zoom,0,0, 0,0,-1.002,-1, 0,0,-.2002,0],
-          [cy,-sy*sp,sy*cp,0, 0,cp,sp,0, -sy,-cy*sp,cy*cp,0, 0,-.25,-22,1]
+          [cy,-sy*sp,sy*cp,0, 0,cp,sp,0, -sy,-cy*sp,cy*cp,0, 0,-.25,-29,1]
         );
 
         function block(x,y,z,w,h,d,color,angle = 0) {
@@ -693,26 +693,26 @@
         const steel = [.19,.36,.48];
         const safety = [.95,.65,.22];
         const cardboard = [.74,.49,.27];
-        block(0,-.38,0,20,.38,13,concrete);
-        block(0,0,-6.35,20,2.45,.25,[.37,.46,.53]);
-        block(0,2.45,-6.35,20,.13,.35,steel);
-        for (const dock of [-7,-3.5,0,3.5,7]) {
-          block(dock,0,-4.69,2.65,2.2,.12,steel);
-          block(dock,.06,-4.61,2.4,1.85,.06,[.23,.30,.36]);
+        block(0,-.38,0,32,.38,20,concrete);
+        block(0,0,-10.1,32,2.45,.25,[.37,.46,.53]);
+        block(0,2.45,-10.1,32,.13,.35,steel);
+        for (const dock of [-12,-6,0,6,12]) {
+          block(dock,0,-8.45,2.65,2.2,.12,steel);
+          block(dock,.06,-8.37,2.4,1.85,.06,[.23,.30,.36]);
           for (let slat = 1; slat <= 7; slat++) {
-            block(dock,slat*.24,-4.56,2.4,.025,.025,[.47,.53,.57]);
+            block(dock,slat*.24,-8.32,2.4,.025,.025,[.47,.53,.57]);
           }
-          block(dock,2.18,-4.61,.55,.06,.1,[.54,.89,.89]);
-          block(dock,.005,-4.02,2.35,.012,.85,[.31,.37,.42]);
-          block(dock-.99,.025,-4.02,.055,.008,.85,safety);
-          block(dock+.99,.025,-4.02,.055,.008,.85,safety);
+          block(dock,2.18,-8.37,.55,.06,.1,[.54,.89,.89]);
+          block(dock,.005,-7.78,2.35,.012,.85,[.31,.37,.42]);
+          block(dock-.99,.025,-7.78,.055,.008,.85,safety);
+          block(dock+.99,.025,-7.78,.055,.008,.85,safety);
         }
-        for (const edge of [-5.1,5.1]) {
-          for (let x = -9; x <= 9; x++) block(x,.004,edge,.48,.01,.045,safety);
+        for (const edge of [-9,9]) {
+          for (let x = -15; x <= 15; x += .7) block(x,.004,edge,.48,.01,.045,safety);
         }
         for (const side of [-1,1]) {
-          const rackX = side*8.65;
-          for (const row of [-3.2,.1,3.4]) {
+          const rackX = side*14;
+          for (const row of [-5,0,5]) {
             for (const rail of [-.53,.53]) for (const end of [-1.18,1.18]) {
               block(rackX+rail,0,row+end,.10,1.92,.10,steel);
             }
@@ -724,8 +724,8 @@
               }
             }
           }
-          block(side*8.65,.02,5.25,1.04,.13,.8,[.48,.34,.25]);
-          block(side*8.65,.15,5.25,.84,.44,.64,cardboard);
+          block(side*14,.02,8.7,1.04,.13,.8,[.48,.34,.25]);
+          block(side*14,.15,8.7,.84,.44,.64,cardboard);
         }
 
         const markers = [];
