@@ -305,8 +305,13 @@ async fn push_event(state: &AppState, kind: &str, msg: String) {
     }
 }
 
-async fn index_handler() -> Html<&'static str> {
-    Html(INDEX_HTML)
+async fn index_handler() -> impl IntoResponse {
+    let mut response = Html(INDEX_HTML).into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store, no-cache, must-revalidate".parse().unwrap(),
+    );
+    response
 }
 
 async fn health_handler() -> impl IntoResponse {
@@ -425,6 +430,23 @@ async fn get_state_handler(State(state): State<Arc<AppState>>) -> Json<StateResp
     })
 }
 
+async fn get_public_state_handler(state: State<Arc<AppState>>) -> Json<StateResponse> {
+    let Json(mut snapshot) = get_state_handler(state).await;
+    snapshot.nodes.retain(|node| {
+        matches!(node.name.as_str(), "iov-server" | "raspy5" | "raspberrypi-a" | "raspberrypi-b")
+    });
+    for node in &mut snapshot.nodes {
+        node.ip.clear();
+    }
+    for pod in &mut snapshot.pods {
+        pod.ip.clear();
+    }
+    for drone in &mut snapshot.drones {
+        drone.data.pod_ip.clear();
+    }
+    Json(snapshot)
+}
+
 #[derive(Deserialize)]
 struct ChaosPodRequest {
     pod_name: Option<String>,
@@ -434,23 +456,15 @@ async fn chaos_kill_handler(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ChaosPodRequest>,
 ) -> impl IntoResponse {
-    let target = match req.pod_name {
-        Some(p) if !p.is_empty() => p,
-        _ => {
-            let pods = state.pods.read().await;
-            pods.iter()
-                .find(|p| p.app_label == "drone-controller" && p.phase == "Running")
-                .map(|p| p.name.clone())
-                .unwrap_or_default()
-        }
+    let target = {
+        let name = req.pod_name.as_deref().filter(|name| !name.is_empty());
+        let pods = state.pods.read().await;
+        pods.iter()
+            .find(|pod| is_running_controller(pod) && name.is_none_or(|name| name == pod.name))
+            .map(|pod| pod.name.clone())
     };
 
-    if target.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"ok": false, "error": "Tidak ada pod drone-controller yang aktif"})),
-        );
-    }
+    let Some(target) = target else { return inactive_controller(); };
 
     *state.last_chaos_ts.write().await = Some(epoch_ms());
     match state.k8s.delete_pod(&target).await {
@@ -470,19 +484,45 @@ async fn chaos_kill_handler(
 
 #[derive(Deserialize)]
 struct CrashPodRequest {
-    pod_ip: String,
+    pod_ip: Option<String>,
     pod_name: Option<String>,
+}
+
+fn is_running_controller(pod: &PodInfo) -> bool {
+    pod.app_label == "drone-controller" && pod.phase == "Running"
+}
+
+fn inactive_controller() -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({"ok": false, "error": "Pod drone-controller tidak aktif atau tidak ditemukan"})),
+    )
 }
 
 async fn chaos_crash_handler(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CrashPodRequest>,
 ) -> impl IntoResponse {
-    let url = format!("http://{}:8081/chaos/crash", req.pod_ip);
-    // Arm timer chaos agar RTO restart container juga terukur.
-    *state.last_chaos_ts.write().await = Some(epoch_ms());
-    let _ = state.k8s.http.post(&url).send().await;
-    let label = req.pod_name.unwrap_or(req.pod_ip);
+    let target = {
+        let pods = state.pods.read().await;
+        pods.iter()
+            .find(|pod| is_running_controller(pod) && match req.pod_name.as_deref() {
+                Some(name) => pod.name == name,
+                None => req.pod_ip.as_deref() == Some(pod.ip.as_str()),
+            })
+            .and_then(|pod| Some((pod.name.clone(), pod.ip.parse::<std::net::IpAddr>().ok()?)))
+    };
+    let Some((label, ip)) = target else { return inactive_controller(); };
+    let addr = std::net::SocketAddr::new(ip, 8081);
+    let started = epoch_ms();
+    let result = state.k8s.http.post(format!("http://{addr}/chaos/crash")).send().await;
+    if !matches!(result, Ok(response) if response.status().is_success()) {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"ok": false, "error": "Pod tidak mengonfirmasi perintah Crash"})),
+        );
+    }
+    *state.last_chaos_ts.write().await = Some(started);
     push_event(
         &state,
         "CHAOS_CRASH",
@@ -501,7 +541,22 @@ async fn chaos_scale_handler(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ScaleRequest>,
 ) -> impl IntoResponse {
-    let replicas = req.replicas.clamp(1, 10);
+    let replicas = req.replicas.clamp(1, 40);
+    if replicas == 40 {
+        let nodes = state.nodes.read().await;
+        let all_demo_nodes_ready = ["iov-server", "raspy5", "raspberrypi-a", "raspberrypi-b"]
+            .iter()
+            .all(|name| nodes.iter().any(|node| node.name == *name && node.ready));
+        if !all_demo_nodes_ready {
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({
+                    "ok": false,
+                    "error": "Benchmark 40 pod perlu semua 4 node demo berstatus Ready"
+                })),
+            );
+        }
+    }
     match state.k8s.scale_deployment("drone-controller", replicas).await {
         Ok(_) => {
             push_event(
@@ -560,6 +615,23 @@ async fn main() {
             tokio::time::sleep(Duration::from_millis(1500)).await;
         }
     });
+
+    if let Ok(public_port) = env::var("PUBLIC_PORT") {
+        let public_app = Router::new()
+            .route("/", get(index_handler))
+            .route("/healthz", get(health_handler))
+            .route("/api/state", get(get_public_state_handler))
+            .route("/api/chaos/kill-pod", post(chaos_kill_handler))
+            .route("/api/chaos/crash-pod", post(chaos_crash_handler))
+            .route("/api/chaos/scale", post(chaos_scale_handler))
+            .with_state(state.clone());
+        let listener = tokio::net::TcpListener::bind(("0.0.0.0", public_port.parse::<u16>().unwrap()))
+            .await
+            .expect("Gagal membuka port dashboard publik");
+        tokio::spawn(async move {
+            axum::serve(listener, public_app).await.unwrap();
+        });
+    }
 
     let app = Router::new()
         .route("/", get(index_handler))

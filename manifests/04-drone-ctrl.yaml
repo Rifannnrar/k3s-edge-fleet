@@ -6,7 +6,7 @@ metadata:
   labels:
     app: drone-controller
 spec:
-  replicas: 2
+  replicas: 40
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -26,11 +26,11 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
-      # Sebarkan replika merata ke kedua node agar demo failover bermakna.
+      # Skala benchmark 40 replika menjadi 10 pod per node saat semua node Ready.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app: drone-controller

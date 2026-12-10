@@ -186,13 +186,63 @@
       border-radius: 8px;
       overflow: hidden;
       padding: 2px;
+      position: relative;
     }
 
     canvas {
       width: 100%;
-      height: auto;
+      height: clamp(330px, 45vw, 490px);
+      cursor: grab;
       background: var(--black-void);
       display: block;
+      touch-action: none;
+    }
+
+    canvas:active { cursor: grabbing; }
+
+    .arena-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .arena-tools {
+      position: absolute; right: 12px; bottom: 12px; display: flex;
+      align-items: center; gap: 8px; color: #a8bbd1; font-size: 11px;
+    }
+    .arena-tools button {
+      padding: 5px 9px; border: 1px solid #314761; border-radius: 5px;
+      background: #101a29; color: #dceafb; font-size: 11px;
+    }
+    .arena-tools button:hover { border-color: #8cd8ff; }
+    .arena-label {
+      position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+      padding: 3px 7px; border: 1px solid currentColor; border-radius: 4px;
+      background: #081423; font: 600 10px "JetBrains Mono", monospace;
+    }
+    .arena-label::after {
+      content: ''; position: absolute; top: 100%; left: 50%; width: 1px;
+      height: var(--leader, 0); background: currentColor; opacity: .55;
+    }
+
+    .arena-hud {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: rgba(226, 239, 255, .84);
+      font: 500 11px 'JetBrains Mono', monospace;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+
+    .arena-hud[hidden] { display: none; }
+    .arena-wrap:has(#arenaUnavailable:not([hidden])) .arena-hud:has(#gameFleetCount) { display: none; }
+
+    .arena-hud .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald-bright);
+      box-shadow: 0 0 12px var(--emerald-bright);
     }
 
     .legend {
@@ -238,6 +288,13 @@
       margin-right: 4px;
     }
 
+    .action-status {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .action-status:empty { margin-top: 0; }
+
     button {
       cursor: pointer;
       border-radius: 8px;
@@ -275,6 +332,7 @@
       border: 1px solid var(--ink);
     }
     button.warn:hover { opacity: 0.85; }
+    button:disabled { cursor: default; opacity: 0.55; }
 
     .right-col {
       display: flex;
@@ -390,18 +448,35 @@
     .ev-row:last-child { border-bottom: none; }
     .ev-time { color: var(--twilight-blue); margin-right: 6px; }
     .ev-kind { font-weight: 600; margin-right: 6px; }
+
+    body { background: #080d16; }
+    header { border-color: #253449; }
+    .eyebrow { color: #8fa8c3; }
+    .haze-card { background: #101a29; color: #e5effb; border: 1px solid #293950; }
+    .haze-card h2, .node-box .top, table { color: #e5effb; }
+    .meta-right, .legend, .controls-label, .node-box .meta { color: #a8bbd1; }
+    .arena-wrap { border: 1px solid #314761; padding: 0; }
+    .controls, th, td { border-color: #293950; }
+    .node-box, .table-wrap { background: #0c1523; border: 1px solid #293950; }
+    th { background: #18263a; color: #ccdaea; }
+    .tag.running { color: #71edb2; }
+    .tag.term { color: #ff939b; }
+    .action-status { color: #d2e1f2; }
+    .events { background: #080f1b; }
+    .table-wrap, .events { scrollbar-color: #3b526e #0c1523; }
+    #podsBody td:first-child { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <div class="eyebrow">K3s Multi-Node Edge Orchestration &bull; Pure Rust</div>
+        <div class="eyebrow">K3s Multi-Node Edge Orchestration &bull; Kelompok 7</div>
         <h1>
           <span class="compressed">Autonomous Edge Fleet</span>
           <span class="cursive">telemetry</span>
         </h1>
-        <div class="sub">Cluster x86_64 (`iov-server`) + ARM64 (`raspy5`) via Tailscale Mesh</div>
+        <div class="sub">Cluster x86_64 (iov-server) + ARM64 (raspy5) via Tailscale Mesh</div>
       </div>
       <div class="badges">
         <span class="ghost-pill live"><span class="dot-live"></span><span id="clusterMode">Menghubungkan...</span></span>
@@ -413,34 +488,41 @@
     <div class="grid">
       <div class="haze-card">
         <div class="card-header">
-          <h2>Peta Armada Otonom</h2>
+          <h2>Simulasi Gudang</h2>
           <span class="meta-right" id="clock">-</span>
         </div>
         <div class="arena-wrap">
-          <canvas id="arena" width="800" height="450"></canvas>
+          <canvas id="arena" aria-label="Gudang 3D dengan rak, zona muat, dan jalur drone. Seret untuk memutar kamera."></canvas>
+          <p id="arenaUnavailable" class="arena-hud" hidden>WebGL tidak tersedia.</p>
+          <div class="arena-hud"><span class="live-dot"></span><span id="gameFleetCount">0 drone aktif</span></div>
+          <div id="arenaLabels" class="arena-labels" aria-hidden="true"></div>
+          <div class="arena-tools">
+            <span>Seret untuk memutar</span>
+            <button id="resetArenaCamera" type="button" disabled>Reset kamera</button>
+          </div>
         </div>
         <div class="legend">
           <span class="legend-item"><span class="swatch" style="background:var(--signal-blue)"></span>x86_64 (Master)</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--emerald-bright)"></span>ARM64 (Raspy5)</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--emerald-bright)"></span>ARM64 (Raspberry Pi)</span>
           <span class="legend-item"><span class="swatch" style="background:var(--chaos-red-bright)"></span>Signal Lost</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--amber)"></span>Target Waypoint</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--amber)"></span>Waypoint tujuan</span>
+          <span class="legend-item"><span aria-hidden="true">···</span>Jalur ke waypoint</span>
         </div>
         <div class="controls">
-          <span class="controls-label">Scale:</span>
-          <button class="sec" data-scale="1" onclick="scaleTo(1)">1 Pod</button>
-          <button class="sec" data-scale="2" onclick="scaleTo(2)">2 Pod</button>
-          <button class="sec" data-scale="4" onclick="scaleTo(4)">4 Pod</button>
-          <button class="sec" data-scale="6" onclick="scaleTo(6)">6 Pod</button>
-          <span style="flex:1"></span>
-          <button class="danger" onclick="killRandomPod()">Chaos: Kill Random Pod</button>
+          <span class="controls-label">Scaling</span>
+          <button class="sec" data-action data-scale="2" onclick="scaleTo(2)" disabled>Mulai dengan 2 pod</button>
+          <button class="sec" data-action data-scale="4" onclick="scaleTo(4)" disabled>Naikkan ke 4 pod</button>
+          <button class="sec" data-action data-scale="40" onclick="scaleTo(40)" disabled>Uji 10 pod per node</button>
+          <button class="danger" data-action id="killOne" onclick="killOnePod()" disabled>Kill 1 pod</button>
         </div>
+        <p class="action-status" id="actionStatus" role="status"></p>
       </div>
 
       <div class="right-col">
         <div class="haze-card">
           <div class="card-header">
-            <h2>Node Cluster K3s</h2>
-            <span class="meta-right">2-Node Mesh</span>
+            <h2>Node Demo K3s</h2>
+            <span class="meta-right" id="readyNodeCount"></span>
           </div>
           <div class="nodes-grid" id="nodesBox">
             <div class="node-box"><div class="meta">Menunggu data node K3s...</div></div>
@@ -448,19 +530,19 @@
 
           <div class="card-header" style="margin-bottom:10px;">
             <h2>Pod Berjalan</h2>
-            <span class="meta-right">ns: edge-fleet</span>
+            <span class="meta-right" id="runningPodCount">0 pod berjalan</span>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Pod</th><th>Node</th><th>Status</th><th>Restart</th><th>Aksi</th></tr>
+                <tr><th>Pod</th><th>Node</th><th>Status</th><th>Restart</th><th class="pod-actions">Aksi</th></tr>
               </thead>
               <tbody id="podsBody"></tbody>
             </table>
           </div>
         </div>
 
-        <div class="haze-card">
+        <div class="haze-card event-panel">
           <div class="card-header">
             <h2>Log Event Orkestrasi &amp; Chaos</h2>
             <span class="meta-right">Live Stream</span>
@@ -482,114 +564,321 @@
       white: cssVar('--whiteout'),
     };
     const canvas = document.getElementById('arena');
-    const ctx = canvas.getContext('2d');
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: true });
+    const demoNodeNames = new Set(['iov-server', 'raspy5', 'raspberrypi-a', 'raspberrypi-b']);
     let latestState = { drones: [], nodes: [], pods: [], events: [] };
-
-    function drawArena() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Crisp minimal grid on Black Void
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= 800; x += 50) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 450); ctx.stroke();
-      }
-      for (let y = 0; y <= 450; y += 50) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(800, y); ctx.stroke();
-      }
-
-      for (const d of latestState.drones) {
-        const lost = d.status === 'SIGNAL_LOST';
-        const isArm = d.arch === 'aarch64' || d.arch === 'arm64';
-        const color = lost ? TOKENS.red : (isArm ? TOKENS.green : TOKENS.blue);
-
-        // Waypoint line
-        ctx.save();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = lost ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.22)';
-        ctx.beginPath();
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.tx, d.ty);
-        ctx.stroke();
-        ctx.restore();
-
-        // Waypoint marker
-        ctx.fillStyle = TOKENS.amber;
-        ctx.beginPath();
-        ctx.arc(d.tx, d.ty, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Halo
-        ctx.fillStyle = lost ? 'rgba(239,68,68,0.2)' : (isArm ? 'rgba(34,197,94,0.18)' : 'rgba(43,127,255,0.2)');
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, 16, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Core
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = TOKENS.white;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-
-        // Text on Black Void
-        ctx.font = '600 11px Inter, sans-serif';
-        ctx.fillStyle = TOKENS.white;
-        ctx.fillText(`${d.drone_id} [${d.app_version}/${d.flight_mode}]`, d.x + 12, d.y - 4);
-
-        ctx.font = '500 10px "JetBrains Mono", monospace';
-        ctx.fillStyle = lost ? TOKENS.redSoft : 'rgba(255,255,255,0.65)';
-        const info = lost
-          ? `SIGNAL LOST (${(d.age_ms/1000).toFixed(1)}s)`
-          : `@${d.node_name} (${d.arch}) · ${d.battery}% · ${d.speed_kmh.toFixed(0)}km/h`;
-        ctx.fillText(info, d.x + 12, d.y + 10);
-      }
+    let actionPending = false;
+    let updateArena = () => {};
+    try {
+      if (gl) updateArena = startArena();
+      else document.getElementById('arenaUnavailable').hidden = false;
+    } catch (error) {
+      console.error(error);
+      document.getElementById('arenaUnavailable').hidden = false;
     }
+
+    function startArena() {
+      function shader(type, source) {
+        const result = gl.createShader(type);
+        gl.shaderSource(result, source);
+        gl.compileShader(result);
+        if (!gl.getShaderParameter(result, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(result));
+        return result;
+      }
+
+      const program = gl.createProgram();
+      gl.attachShader(program, shader(gl.VERTEX_SHADER, `
+        attribute vec4 vertex;
+        uniform mat4 transform;
+        varying float light;
+        void main() {
+          gl_Position = transform * vec4(vertex.xyz, 1.0);
+          light = vertex.w;
+        }
+      `));
+      gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
+        precision mediump float;
+        uniform vec3 color;
+        varying float light;
+        void main() { gl_FragColor = vec4(color * light, 1.0); }
+      `));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+      gl.useProgram(program);
+      gl.enable(gl.DEPTH_TEST);
+      const position = gl.getAttribLocation(program, 'vertex');
+      const transform = gl.getUniformLocation(program, 'transform');
+      const tint = gl.getUniformLocation(program, 'color');
+
+      const corners = [
+        [-.5,0,-.5], [.5,0,-.5], [.5,1,-.5], [-.5,1,-.5],
+        [-.5,0,.5], [.5,0,.5], [.5,1,.5], [-.5,1,.5]
+      ];
+      const faces = [
+        [.58,0,1,2,3], [.76,4,5,6,7], [.68,0,4,7,3],
+        [.85,1,5,6,2], [1,3,2,6,7], [.46,0,1,5,4]
+      ];
+      const box = faces.flatMap(([light,a,b,c,d]) => [a,b,c,a,c,d].flatMap(i => [...corners[i], light]));
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(box), gl.STATIC_DRAW);
+      gl.vertexAttribPointer(position, 4, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(position);
+
+      function multiply(a, b) {
+        const out = new Float32Array(16);
+        for (let col = 0; col < 4; col++) for (let row = 0; row < 4; row++) {
+          for (let k = 0; k < 4; k++) out[col * 4 + row] += a[k * 4 + row] * b[col * 4 + k];
+        }
+        return out;
+      }
+
+      const labels = document.getElementById('arenaLabels');
+      const units = new Map();
+      const defaultYaw = -.34;
+      const defaultPitch = .83;
+      let yaw = defaultYaw;
+      let pitch = defaultPitch;
+      let drag;
+      const resetCamera = document.getElementById('resetArenaCamera');
+      resetCamera.disabled = false;
+      resetCamera.addEventListener('click', () => {
+        yaw = defaultYaw;
+        pitch = defaultPitch;
+      });
+      canvas.addEventListener('pointerdown', event => {
+        drag = [event.clientX, event.clientY];
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
+      canvas.addEventListener('pointermove', event => {
+        if (!drag) return;
+        yaw += (event.clientX - drag[0]) * .008;
+        pitch = Math.max(.38, Math.min(1.32, pitch + (event.clientY - drag[1]) * .006));
+        drag = [event.clientX, event.clientY];
+      });
+
+      function draw(now) {
+        requestAnimationFrame(draw);
+        const ratio = Math.min(devicePixelRatio, 1.5);
+        const width = Math.round(canvas.clientWidth * ratio);
+        const height = Math.round(canvas.clientHeight * ratio);
+        if (!width || !height) return;
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        gl.viewport(0, 0, width, height);
+        gl.clearColor(.025,.053,.09,1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+        const cy = Math.cos(yaw), sy = Math.sin(yaw);
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const aspect = width / height;
+        const zoom = 2.05 * Math.min(1, aspect / 1.25);
+        const vp = multiply(
+          [zoom/aspect,0,0,0, 0,zoom,0,0, 0,0,-1.002,-1, 0,0,-.2002,0],
+          [cy,-sy*sp,sy*cp,0, 0,cp,sp,0, -sy,-cy*sp,cy*cp,0, 0,-.25,-22,1]
+        );
+
+        function block(x,y,z,w,h,d,color,angle = 0) {
+          const c = Math.cos(angle), s = Math.sin(angle);
+          gl.uniformMatrix4fv(transform, false, multiply(vp,
+            [w*c,0,-w*s,0, 0,h,0,0, d*s,0,d*c,0, x,y,z,1]));
+          gl.uniform3fv(tint, color);
+          gl.drawArrays(gl.TRIANGLES, 0, box.length / 4);
+        }
+
+        const concrete = [.25,.29,.33];
+        const steel = [.19,.36,.48];
+        const safety = [.95,.65,.22];
+        const cardboard = [.74,.49,.27];
+        block(0,-.38,0,20,.38,13,concrete);
+        block(0,0,-6.35,20,2.45,.25,[.37,.46,.53]);
+        block(0,2.45,-6.35,20,.13,.35,steel);
+        for (const dock of [-7,-3.5,0,3.5,7]) {
+          block(dock,0,-4.69,2.65,2.2,.12,steel);
+          block(dock,.06,-4.61,2.4,1.85,.06,[.23,.30,.36]);
+          for (let slat = 1; slat <= 7; slat++) {
+            block(dock,slat*.24,-4.56,2.4,.025,.025,[.47,.53,.57]);
+          }
+          block(dock,2.18,-4.61,.55,.06,.1,[.54,.89,.89]);
+          block(dock,.005,-4.02,2.35,.012,.85,[.31,.37,.42]);
+          block(dock-.99,.025,-4.02,.055,.008,.85,safety);
+          block(dock+.99,.025,-4.02,.055,.008,.85,safety);
+        }
+        for (const edge of [-5.1,5.1]) {
+          for (let x = -9; x <= 9; x++) block(x,.004,edge,.48,.01,.045,safety);
+        }
+        for (const side of [-1,1]) {
+          const rackX = side*8.65;
+          for (const row of [-3.2,.1,3.4]) {
+            for (const rail of [-.53,.53]) for (const end of [-1.18,1.18]) {
+              block(rackX+rail,0,row+end,.10,1.92,.10,steel);
+            }
+            for (const shelf of [.18,.77,1.36]) {
+              block(rackX,shelf,row,1.12,.075,2.42,safety);
+              for (const slot of [-.73,0,.73]) {
+                block(rackX,shelf+.075,row+slot,.69,.37,.54,cardboard);
+                block(rackX,shelf+.445,row+slot,.69,.012,.09,[.90,.73,.47]);
+              }
+            }
+          }
+          block(side*8.65,.02,5.25,1.04,.13,.8,[.48,.34,.25]);
+          block(side*8.65,.15,5.25,.84,.44,.64,cardboard);
+        }
+
+        const markers = [];
+        for (const unit of units.values()) {
+          const { drone, label } = unit;
+          const ease = Math.min(1, (now - unit.updated) / 620);
+          unit.x = unit.fromX + (drone.x - unit.fromX) * ease;
+          unit.z = unit.fromZ + (drone.y - unit.fromZ) * ease;
+          const x = (unit.x - 400) / 45;
+          const z = (unit.z - 225) / 40;
+          const y = .7;
+          const heading = Math.atan2(drone.tx - drone.x, drone.ty - drone.y);
+          const lost = drone.status === 'SIGNAL_LOST';
+          const arm = ['aarch64','arm64'].includes(drone.arch);
+          const color = lost ? [1,.27,.34] : arm ? [.22,.93,.69] : [.26,.71,1];
+          const targetX = (drone.tx - 400) / 45;
+          const targetZ = (drone.ty - 225) / 40;
+          const routeX = targetX - x;
+          const routeZ = targetZ - z;
+          const routeLength = Math.hypot(routeX, routeZ);
+          if (!lost) {
+            for (let distance = .65; distance < routeLength - .22; distance += .32) {
+              const fraction = distance / routeLength;
+              block(x + routeX*fraction,.005,z + routeZ*fraction,.065,.018,.065,color);
+            }
+          }
+          block(targetX,.008,targetZ,.19,.012,.19,[.93,.66,.24],Math.PI/4);
+          block(x,.008,z,.96,.006,.85,[.066,.111,.18],heading);
+          block(x,y,z,.44,.21,.62,[.63,.75,.86],heading);
+          block(x,y+.21,z,.26,.075,.36,color,heading);
+          block(x,y+.05,z,1.33,.085,.11,[.41,.54,.67],heading+.75);
+          block(x,y+.05,z,1.33,.085,.11,[.41,.54,.67],heading-.75);
+          for (const angle of [.75,-.75]) for (const side of [-1,1]) {
+            const rotorX = x + side * .62 * Math.cos(heading+angle);
+            const rotorZ = z - side * .62 * Math.sin(heading+angle);
+            block(rotorX,y+.01,rotorZ,.24,.16,.24,color);
+            block(rotorX,y+.17,rotorZ,.38,.02,.054,[.78,.88,.97], lost ? heading : now*.022);
+          }
+
+          const labelY = y + .56;
+          const depth = vp[3]*x + vp[7]*labelY + vp[11]*z + vp[15];
+          markers.push({
+            label, width: unit.labelWidth,
+            left: width / ratio * (.5 + .5*(vp[0]*x + vp[4]*labelY + vp[8]*z + vp[12])/depth),
+            bottom: height / ratio * (.5 - .5*(vp[1]*x + vp[5]*labelY + vp[9]*z + vp[13])/depth)
+          });
+        }
+
+        const placed = [];
+        for (const marker of markers.sort((a, b) => a.bottom - b.bottom)) {
+          const { label, width, left, bottom } = marker;
+          const gap = 23;
+          let offset = 0;
+          for (let attempt = 0; attempt < markers.length; attempt++) {
+            if (!placed.some(other => Math.abs(other.left - left) < (other.width + width) / 2 + 5 &&
+                Math.abs(other.bottom - (bottom - offset)) < gap)) break;
+            offset += gap;
+          }
+          placed.push({ left, width, bottom: bottom - offset });
+          label.style.left = `${left}px`;
+          label.style.top = `${bottom - offset}px`;
+          label.style.setProperty('--leader', `${offset}px`);
+        }
+      }
+
+      requestAnimationFrame(draw);
+      return drones => {
+        const names = new Set();
+        for (const drone of drones) {
+          names.add(drone.pod_name);
+          let unit = units.get(drone.pod_name);
+          if (!unit) {
+            const label = document.createElement('span');
+            label.className = 'arena-label';
+            labels.append(label);
+            unit = {label, x:drone.x, z:drone.y};
+            units.set(drone.pod_name, unit);
+          }
+          if (unit.drone?.x !== drone.x || unit.drone?.y !== drone.y) {
+            Object.assign(unit, {fromX:unit.x, fromZ:unit.z, updated:performance.now()});
+          }
+          unit.drone = drone;
+          const flightStatus = drone.status === 'SIGNAL_LOST' ? 'Sinyal hilang' : `Baterai ${Math.round(drone.battery)}%`;
+          unit.label.textContent = `${drone.drone_id} · ${flightStatus}`;
+          unit.labelWidth = unit.label.offsetWidth;
+          unit.label.style.color = drone.status === 'SIGNAL_LOST' ? '#ff8b93'
+            : ['aarch64','arm64'].includes(drone.arch) ? '#6cf6bf' : '#8cd8ff';
+        }
+        for (const [name, unit] of units) if (!names.has(name)) {
+          unit.label.remove();
+          units.delete(name);
+        }
+      };
+    }
+
+    const isRunningController = (pod) => pod.app_label === 'drone-controller' && pod.phase === 'Running';
 
     function renderPanels(st) {
       document.getElementById('clock').textContent = new Date().toLocaleTimeString('id-ID');
       document.getElementById('clusterMode').textContent = st.in_cluster ? 'K3s In-Cluster Active' : 'Standalone Mode';
       const activeCount = st.drones.filter(d => d.status === 'ACTIVE').length;
       document.getElementById('droneCount').textContent = `Armada Aktif: ${activeCount}`;
+      document.getElementById('gameFleetCount').textContent = `${activeCount} drone aktif`;
+      const demoNodes = st.nodes.filter(node => demoNodeNames.has(node.name));
+      const readyNodes = demoNodes.filter(node => node.ready).length;
+      document.getElementById('readyNodeCount').textContent = `${readyNodes} node siap`;
 
       const ctrlPods = st.pods.filter(p => p.app_label === 'drone-controller' && p.phase !== 'Terminating').length;
+      const controlsDisabled = actionPending || !st.in_cluster;
       document.querySelectorAll('button[data-scale]').forEach(btn => {
         btn.classList.toggle('active', Number(btn.dataset.scale) === ctrlPods);
+        btn.disabled = controlsDisabled || (Number(btn.dataset.scale) === 40 &&
+          (demoNodes.length !== 4 || readyNodes !== 4));
       });
+      document.getElementById('killOne').disabled = controlsDisabled || !st.pods.some(isRunningController);
 
       if (st.last_rto_ms !== null && st.last_rto_ms !== undefined) {
         document.getElementById('rtoBadge').textContent = `LAST RTO: ${(st.last_rto_ms / 1000).toFixed(2)}s`;
       }
 
       const nodesBox = document.getElementById('nodesBox');
-      if (st.nodes.length > 0) {
-        nodesBox.innerHTML = st.nodes.map(n => `
+      if (demoNodes.length > 0) {
+        nodesBox.innerHTML = demoNodes.map(n => `
           <div class="node-box">
             <div class="top">
               <span><span class="dot ${n.ready ? 'up' : 'down'}"></span>${n.name}</span>
               <span class="tag ${n.ready ? 'running' : 'term'}">${n.ready ? 'Ready' : 'NotReady'}</span>
             </div>
-            <div class="meta">arch: ${n.arch} &bull; ${n.ip}</div>
+            <div class="meta">${n.ip ? `${n.arch} &bull; ${n.ip}` : n.arch}</div>
+            <div class="meta">${st.drones.filter(d => d.node_name === n.name && d.status === 'ACTIVE').length} drone aktif</div>
           </div>
         `).join('');
+      } else {
+        nodesBox.innerHTML = '<div class="node-box"><div class="meta">Menunggu data node demo...</div></div>';
       }
 
       const podsBody = document.getElementById('podsBody');
+      document.getElementById('runningPodCount').textContent =
+        `${st.pods.filter(p => p.phase === 'Running').length} pod berjalan`;
       podsBody.innerHTML = st.pods.map(p => {
         const isCtrl = p.app_label === 'drone-controller';
-        const shortName = p.name.length > 22 ? p.name.slice(0, 10) + '..' + p.name.slice(-9) : p.name;
+        const disabled = controlsDisabled || !isRunningController(p) ? 'disabled' : '';
+        const displayName = isCtrl ? `DRN-${p.name.slice(-5).toUpperCase()}` : p.name;
         return `
           <tr>
-            <td title="${p.name}" style="font-family:'JetBrains Mono',monospace;font-size:12px;">${shortName}</td>
+            <td title="${p.name}" style="font-family:'JetBrains Mono',monospace;font-size:12px;">${displayName}</td>
             <td>${p.node}</td>
             <td><span class="tag ${p.phase === 'Running' ? 'running' : 'term'}">${p.phase}</span></td>
             <td>${p.restarts}</td>
-            <td style="white-space:nowrap;">
+            <td class="pod-actions" style="white-space:nowrap;">
               ${isCtrl ? `
-                <button class="danger btn-mini" onclick="killPod('${p.name}')">Kill</button>
-                <button class="warn btn-mini" onclick="crashPod('${p.ip}','${p.name}')">Crash</button>
+                <button class="danger btn-mini" data-action onclick="killPod('${p.name}')" ${disabled}>Kill</button>
+                <button class="warn btn-mini" data-action onclick="crashPod('${p.name}')" ${disabled}>Crash</button>
               ` : '<span style="color:rgba(27,27,27,0.3)">—</span>'}
             </td>
           </tr>
@@ -597,54 +886,73 @@
       }).join('');
 
       const evBox = document.getElementById('eventsBox');
-      evBox.innerHTML = st.events.map(e => {
+      evBox.replaceChildren(...st.events.map(e => {
         const t = new Date(e.ts_ms).toLocaleTimeString('id-ID');
         let col = TOKENS.blue;
         if (e.kind.includes('CHAOS') || e.kind.includes('DOWN')) col = TOKENS.red;
         if (e.kind.includes('RECOVERED') || e.kind.includes('UP')) col = TOKENS.green;
-        return `<div class="ev-row"><span class="ev-time">[${t}]</span><span class="ev-kind" style="color:${col}">${e.kind}</span>${e.message}</div>`;
-      }).join('');
+        const row = document.createElement('div');
+        row.className = 'ev-row';
+        const time = document.createElement('span');
+        time.className = 'ev-time';
+        time.textContent = `[${t}]`;
+        const kind = document.createElement('span');
+        kind.className = 'ev-kind';
+        kind.style.color = col;
+        kind.textContent = e.kind;
+        row.append(time, kind, e.message);
+        return row;
+      }));
     }
 
     async function poll() {
       try {
         const res = await fetch('/api/state');
+        if (!res.ok) return;
         latestState = await res.json();
         renderPanels(latestState);
-        drawArena();
+        updateArena(latestState.drones);
       } catch (e) {}
     }
 
-    async function killPod(podName) {
-      await fetch('/api/chaos/kill-pod', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ pod_name: podName })
-      });
-      poll();
+    async function submitAction(action, body, successMessage) {
+      if (actionPending || !latestState.in_cluster) return;
+      const status = document.getElementById('actionStatus');
+      actionPending = true;
+      document.querySelectorAll('button[data-action]').forEach(btn => { btn.disabled = true; });
+      status.textContent = 'Mengirim perintah ke K3s…';
+      try {
+        const response = await fetch(`/api/chaos/${action}`, {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        status.textContent = successMessage;
+      } catch (error) {
+        status.textContent = `Perintah gagal (${error.message}).`;
+      } finally {
+        await poll();
+        actionPending = false;
+        renderPanels(latestState);
+      }
     }
 
-    async function killRandomPod() {
-      await fetch('/api/chaos/kill-pod', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ pod_name: null })
-      });
-      poll();
+    function killPod(podName) {
+      return submitAction('kill-pod', { pod_name: podName }, `Pod ${podName} diminta untuk dihapus. Pantau pod pengganti di tabel.`);
     }
 
-    async function crashPod(podIp, podName) {
-      await fetch('/api/chaos/crash-pod', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ pod_ip: podIp, pod_name: podName })
-      });
-      poll();
+    function killOnePod() {
+      const pod = latestState.pods.find(isRunningController);
+      if (pod) return killPod(pod.name);
     }
 
-    async function scaleTo(n) {
-      await fetch('/api/chaos/scale', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ replicas: n })
-      });
-      poll();
+    function crashPod(podName) {
+      return submitAction('crash-pod', { pod_name: podName }, `Perintah Crash dikirim untuk ${podName}. Pantau kolom Restart.`);
+    }
+
+    function scaleTo(replicas) {
+      return submitAction('scale', { replicas }, `Target ${replicas} pod diterapkan. Pantau penyebarannya di tabel.`);
     }
 
     setInterval(poll, 700);
