@@ -12,3 +12,6 @@ target/
 
 # Private planning doc
 IMPLEMENTATION_PLAN_K3S.md
+
+# Materi kuliah lokal yang tidak dipublikasikan
+*.docx

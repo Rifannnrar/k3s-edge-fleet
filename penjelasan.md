@@ -56,4 +56,4 @@ Saat target empat replika dan satu pod dihapus, arena bisa menunjukkan lima dron
 
 Edge Fleet menunjukkan penempatan workload lintas arsitektur, scaling aplikasi, dan pemulihan saat pod atau container mengalami gangguan. Gudang 3D membantu memperlihatkan dampaknya secara langsung. Rak, paket, dan zona muat adalah bagian dari visualisasi. Drone mengikuti waypoint simulasi dan proyek belum memodelkan proses pengambilan atau pengantaran paket.
 
-[Dashboard Edge Fleet](https://fleet.veloseciov.my.id/)
+Dashboard Edge Fleet (alamat dibagikan terpisah saat demonstrasi)

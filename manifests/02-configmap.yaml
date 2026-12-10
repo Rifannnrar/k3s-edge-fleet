@@ -7,5 +7,5 @@ data:
   APP_VERSION: "v1"
   FLIGHT_MODE: "ECO"
   TICK_MS: "700"
-  # Gunakan NodePort agar telemetry tidak bergantung pada DNS service antar-node.
-  HUB_URL: "http://100.70.219.10:30080/api/telemetry"
+  # DNS Service telah diuji dari Pod pada kedua worker Raspberry Pi.
+  HUB_URL: "http://fleet-hub.edge-fleet.svc.cluster.local:8080/api/telemetry"
