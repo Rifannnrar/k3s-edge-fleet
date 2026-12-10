@@ -32,7 +32,7 @@ flowchart LR
   end
 ```
 
-`fleet-hub` ditempatkan pada node `amd64`. Deployment `drone-controller` memakai topology spread untuk menyebarkan replika ke empat node. Konfigurasi mengirim telemetry melalui DNS Service cluster; NodePort tetap tersedia untuk akses dashboard dan pemeriksaan health.
+`fleet-hub` ditempatkan pada node `amd64`. Deployment `drone-controller` memakai topology spread untuk menyebarkan replika ke empat node. Manifest publik mengatur telemetry melalui DNS Service cluster yang sudah berhasil di-resolve oleh kedua worker. Perubahan ConfigMap ini belum diterapkan ke cluster yang sedang berjalan; konfigurasi lama tetap aktif sampai manifest diterapkan dan rollout dijalankan. NodePort tetap tersedia untuk akses dashboard dan pemeriksaan health.
 
 ## Teknologi
 
