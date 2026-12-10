@@ -165,7 +165,3 @@ drone-controller/            Simulator telemetri Rust
 manifests/                   Manifest Kubernetes untuk namespace dan aplikasi
 penjelasan.md                Ringkasan penjelasan proyek untuk presentasi
 ```
-
-## Catatan keamanan
-
-Dashboard demo saat ini dapat diakses tanpa login melalui domain publik dan memiliki kontrol yang dapat mengubah Pod atau jumlah replika. Gunakan hanya untuk demonstrasi; jangan hubungkan ke workload penting atau data sensitif. Token K3s, password, private key, dan kredensial Cloudflare tidak boleh disimpan di repositori.
