@@ -169,5 +169,4 @@ drone-controller/            Simulator telemetri Rust
   src/main.rs                Simulasi gerak, telemetri, health, dan crash
   Dockerfile                 Build multi-stage untuk drone-controller
 manifests/                   Manifest Kubernetes untuk namespace dan aplikasi
-penjelasan.md                Ringkasan penjelasan proyek untuk presentasi
 ```
